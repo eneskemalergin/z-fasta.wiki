@@ -10,7 +10,7 @@ Choose by the work: stream when you read every record once, and open an index wh
 
 ## Add the dependency
 
-The package needs Zig 0.16.0 or later. Fetch a release and add the module in `build.zig`:
+The package needs Zig 0.16.0. Fetch a release and add the module in `build.zig`:
 
 ```bash
 zig fetch --save git+https://github.com/eneskemalergin/z-fasta
@@ -25,7 +25,7 @@ Then `const zfasta = @import("z-fasta");`. Every optimize mode builds the packag
 
 ## Failures
 
-Every call that can fail takes a caller-owned `zfasta.diagnostics.Failure` and returns a `zfasta.diagnostics.Error`. Nothing prints or exits. Several codes share one error tag, so read the exact reason from the failure:
+Every call that can fail returns a `zfasta.diagnostics.Error` and fills a `zfasta.diagnostics.Failure` that the caller owns and passes in; `RecordReader` takes it once, in `init`. Nothing prints or exits. Several codes share one error tag, so read the exact reason from the failure:
 
 ```zig
 var failure: diagnostics.Failure = undefined;
@@ -67,7 +67,7 @@ try testing.expect(try reader.record(2, &failure) == null);
 - `record(ordinal, &failure)` and `lookup(name, &failure)` read no sequence and return null past the last record or for an unknown name. The returned `name` borrows the reader until `deinit`. `lookup` returns the first record with that name; later duplicates are reachable by ordinal.
 - `fetchInto` checks the ordinal, the interval, and that `dst` holds `end - start` bytes before it writes anything; a read failure after that can leave a prefix. It returns the slice of `dst` it filled.
 - `open` checks the FASTA's size and time once; `fetchInto` does not check them again. Keep the FASTA unchanged while a reader is open, or open a new reader after it changes.
-- A reader keeps the files open until `deinit`. It is not safe to share between threads, and its `io` must outlive it. A gzip input fails with `input.unsupported_format`.
+- A reader keeps the files open until `deinit`. It is not safe to share between threads, and its `io` must outlive it. A gzip input fails with `input.unsupported_format`, here and in `RecordReader`.
 
 ## Stream records with `RecordReader`
 
@@ -109,13 +109,13 @@ try testing.expectEqualStrings(">a desc\nACGT\nACG\n>a\nAC?\n", output.written()
 
 - The rules, counts, and repair are the CLI's; see [Validation and repair](Validation-and-Repair). `validation.Rules` selects the alphabet, header schema and limit, and the duplicate check's memory budget; `.{}` is the CLI's default.
 - `buffer` is the read window; the CLI uses `validation.READ_BUFFER_BYTES` (256 KiB). Results do not depend on its size.
-- `Report` is a fixed-size value of about 16 KiB, so allocate it rather than placing it on a small stack. `report.finding(code)` gives a code's occurrences, records, and first occurrence; `report.status(strict, repaired)` gives the CLI's exit status.
+- `Report` is a fixed-size value of about 18 KiB, so allocate it rather than placing it on a small stack. `report.finding(code)` gives a code's occurrences, records, and first occurrence; `report.status(strict, repaired)` gives the CLI's exit status.
 - Pass a `validation.NameSource` (the `io`, the open file, and its size) when the input is a file: the duplicate check then keeps a fingerprint and an offset per identifier and re-reads names from the file. With `null`, it copies the identifiers.
 - `repair` writes the copy to any writer, wrapped at the given width, in the same pass. On any error, including `repair.blocked`, discard what the writer received.
 - The index comparison (`validate --index`) is CLI-only for now.
 
 ## Related pages
 
-- [Coordinates and names](Coordinates-and-Sequence-Names)
-- [Error diagnostics](Error-Diagnostics)
-- [For contributors](For-Contributors)
+- [Error diagnostics](Error-Diagnostics#every-code): every code a call can return, with its fields.
+- [Index formats](Index-Formats): what `open` reads, and why a stale index is refused.
+- [FASTA records](FASTA-Records): the rules `RecordReader` follows.
